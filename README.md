@@ -26,8 +26,22 @@ Satu `index.html`, tiga mode otomatis:
 | Mode | Kapan | Data |
 |---|---|---|
 | `gas` | dibuka dari URL `script.google.com/.../exec` | Spreadsheet via `google.script.run` |
-| `remote` | dibuka dari GitHub Pages / APK / iOS, `config.js` berisi URL | Spreadsheet via `fetch` POST |
-| `local` | `config.js` kosong | browser saja (demo, login `DEMO` / `demo`) |
+| `remote` | dibuka dari GitHub Pages / APK / iOS setelah **aktivasi perangkat** | Spreadsheet via `fetch` POST |
+| `local` | dipilih "Coba mode demo" di layar aktivasi | browser saja (login `DEMO` / `demo`) |
+
+### Aktivasi perangkat (wajib sekali per HP/laptop)
+URL server **tidak** ditanam di situs publik. Saat aplikasi pertama dibuka (atau setelah diinstal ke layar utama),
+muncul layar **Aktivasi Perangkat** yang meminta **Kode Aktivasi** (`UPA1.…` = URL server + kunci akses).
+Setiap permintaan ke server — termasuk login — ditolak bila kunci akses salah.
+
+- Ambil kode: jalankan `tampilkanKodeAktivasi()` di editor Apps Script (lihat Execution log), atau
+  login sebagai Direktur/Admin → **Master** → **Aktivasi Perangkat Baru → Salin Kode Aktivasi**.
+- Ganti kode (HP hilang / kode bocor): Direktur → **Ganti Kode**, atau `gantiKodeAktivasi()` di editor.
+  Semua perangkat lain otomatis kembali ke layar aktivasi.
+- **iPhone:** aplikasi di Layar Utama punya penyimpanan terpisah dari Safari, jadi aktivasi dilakukan
+  **setelah** ikon ditambahkan, dari dalam aplikasi itu.
+- Kunci disimpan di Script Properties (bukan di kode/repo). Kode aktivasi adalah kunci bersama:
+  bagikan lewat chat pribadi, jangan di grup.
 
 ## 1. Siapkan backend (sekali)
 
@@ -43,6 +57,8 @@ Satu `index.html`, tiga mode otomatis:
    - Execute as: **Me**
    - Who has access: **Anyone**
    Salin **Web app URL** (berakhiran `/exec`) dan **Deployment ID**.
+7. Jalankan fungsi **`tampilkanKodeAktivasi`** → salin **KODE AKTIVASI** dari Execution log
+   (jika URL tidak tercetak, gunakan kunci akses + URL `/exec` secara manual di layar aktivasi).
 
 Setiap mengubah Code.gs secara manual: **Deploy → Manage deployments → Edit (pensil) → Version: New version**
 supaya URL tetap sama.
@@ -54,7 +70,7 @@ supaya URL tetap sama.
 3. **Settings → Secrets and variables → Actions → Variables**, isi:
    | Nama | Isi |
    |---|---|
-   | `APPS_SCRIPT_URL` | URL Web App `/exec` (wajib) |
+   | `APPS_SCRIPT_URL` | **Sengaja dikosongkan** — URL dimasukkan lewat Kode Aktivasi agar tidak terbuka di situs publik |
    | `APPS_SCRIPT_ID` | Script ID (Project Settings Apps Script) — untuk deploy otomatis |
    | `APPS_SCRIPT_DEPLOYMENT_ID` | Deployment ID web app — untuk deploy otomatis |
    | `TWA_URL` | (opsional) URL aplikasi bila bukan `https://<akun>.github.io/<repo>/` |
@@ -122,7 +138,8 @@ Tanggal disimpan sebagai teks `yyyy-MM-dd`. Data boleh diedit langsung di Spread
 
 ## Keamanan — perlu diketahui
 
-- Login memakai token bertanda tangan (HMAC) yang dicek server pada setiap permintaan; Pengawas hanya bisa membaca/menulis proyeknya sendiri.
+- Lapis 1: kunci akses perangkat (Kode Aktivasi) wajib untuk semua permintaan, termasuk login.
+- Lapis 2: login memakai token bertanda tangan (HMAC) yang dicek server pada setiap permintaan; Pengawas hanya bisa membaca/menulis proyeknya sendiri.
 - Ganti password membatalkan semua sesi lama akun itu. `resetAllSessions()` memaksa semua orang login ulang.
 - 5× salah password → akun dikunci 10 menit.
 - **Password disimpan apa adanya (plain text) di sheet Users**, karena UI Master Akun menampilkan password pengawas ke Direktur/Admin. Jangan bagikan Spreadsheet ke orang lain.

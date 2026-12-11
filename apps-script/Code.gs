@@ -86,7 +86,10 @@ function jsonOut_(obj) {
 // 2. DISPATCHER + OTORISASI
 // ===========================================================================
 const ACTIONS = {
+  checkAppKey:              { auth: false, fn: () => ({ success: true, app: 'UPA KONTRAKTOR' }) },
   loginUser:                { auth: false, fn: loginUser_ },
+  getActivationInfo:        { auth: true,  mgmt: true, fn: getActivationInfo_ },
+  rotateAppKey:             { auth: true,  mgmt: true, write: true, fn: rotateAppKey_ },
   getSession:               { auth: true,  fn: (s) => ({ user: publicUser_(s.user, false) }) },
   getMasterBootstrap:       { auth: true,  fn: getMasterBootstrap_ },
   getProjectBundle:         { auth: true,  fn: getProjectBundle_ },
@@ -116,6 +119,11 @@ function handle_(req) {
   const args = Array.isArray(req.args) ? req.args : [];
   const def = ACTIONS[action];
   if (!def) return { ok: false, code: 'NOT_FOUND', error: 'Aksi tidak dikenal: ' + action };
+
+  // Lapis 1: perangkat harus sudah diaktivasi (kunci akses), berlaku untuk SEMUA aksi termasuk login
+  if (!isValidAppKey_(req.appKey)) {
+    return { ok: false, code: 'APP_KEY', error: 'Perangkat belum diaktivasi atau kode aktivasi sudah diganti.' };
+  }
 
   let lock = null;
   try {
@@ -156,7 +164,68 @@ function assertProjectAccess_(session, projectId) {
 }
 
 // ===========================================================================
-// 3. TOKEN SESI (HMAC-SHA256, rahasia di Script Properties)
+// 3a. KUNCI AKSES PERANGKAT (aktivasi saat aplikasi pertama dibuka/diinstal)
+//     Disimpan di Script Properties — tidak ada di kode, repo, maupun situs.
+// ===========================================================================
+function getAppKey_() {
+  return PropertiesService.getScriptProperties().getProperty('APP_ACCESS_KEY') || '';
+}
+
+function newAppKey_() {
+  const key = 'UPAK-' + Utilities.getUuid().replace(/-/g, '').toUpperCase().slice(0, 24);
+  PropertiesService.getScriptProperties().setProperty('APP_ACCESS_KEY', key);
+  return key;
+}
+
+function isValidAppKey_(given) {
+  const key = getAppKey_();
+  if (!key) return false; // belum dibuat -> semua ditolak sampai tampilkanKodeAktivasi() dijalankan
+  if (typeof given !== 'string' || given.length !== key.length) return false;
+  let diff = 0;
+  for (let i = 0; i < key.length; i++) diff |= key.charCodeAt(i) ^ given.charCodeAt(i);
+  return diff === 0;
+}
+
+function webAppUrl_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
+}
+
+/** Kode aktivasi = "UPA1." + base64url({u: url web app, k: kunci}) — satu teks untuk ditempel di perangkat. */
+function buildActivationCode_(url, key) {
+  return 'UPA1.' + b64url_(JSON.stringify({ u: url, k: key }));
+}
+
+function getActivationInfo_(s) {
+  return { key: getAppKey_(), url: webAppUrl_(), canRotate: s.role === 'DIREKTUR' };
+}
+
+function rotateAppKey_(s) {
+  if (s.role !== 'DIREKTUR') forbid_('Hanya Direktur yang dapat mengganti kode aktivasi.');
+  const key = newAppKey_();
+  return { key: key, url: webAppUrl_() };
+}
+
+/**
+ * Jalankan dari editor: membuat kunci (bila belum ada) dan mencetak KODE AKTIVASI di Execution log.
+ * Kode ini dimasukkan sekali di setiap HP/laptop saat aplikasi pertama dibuka.
+ */
+function tampilkanKodeAktivasi() {
+  const key = getAppKey_() || newAppKey_();
+  const url = webAppUrl_();
+  console.log('Kunci akses : ' + key);
+  console.log('URL Web App : ' + (url || '(deploy Web App dulu)'));
+  if (url) console.log('KODE AKTIVASI (salin semua): ' + buildActivationCode_(url, key));
+  if (/\/dev$/.test(url)) console.log('PERHATIAN: URL berakhiran /dev. Gunakan URL /exec dari Deploy > Manage deployments.');
+}
+
+/** Ganti kunci dari editor: semua perangkat wajib aktivasi ulang. */
+function gantiKodeAktivasi() {
+  newAppKey_();
+  tampilkanKodeAktivasi();
+}
+
+// ===========================================================================
+// 3b. TOKEN SESI (HMAC-SHA256, rahasia di Script Properties)
 // ===========================================================================
 function getSecret_() {
   const props = PropertiesService.getScriptProperties();
@@ -789,9 +858,10 @@ function setupDatabase() {
   upsertRow_('Config', 'Key', { Key: 'APP_VERSION', Value: '1.0.0' });
   upsertRow_('Config', 'Key', { Key: 'SETUP_AT', Value: new Date().toISOString() });
   getSecret_();
+  if (!getAppKey_()) newAppKey_();
   // Uji akses Drive (memicu izin otorisasi Drive)
   console.log('Folder Drive: ' + getRootFolder_().getName());
-  console.log('Setup selesai. Lanjut: Deploy > New deployment > Web app.');
+  console.log('Setup selesai. Lanjut: Deploy > New deployment > Web app, lalu jalankan tampilkanKodeAktivasi().');
 }
 
 /** Paksa semua orang login ulang (ganti rahasia token). */

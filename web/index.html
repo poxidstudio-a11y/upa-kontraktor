@@ -509,8 +509,47 @@
         </button>
       </form>
 
-      <div class="pt-2 border-t border-stone-100 text-center text-[11px] text-stone-400">
-        CV. Udzma Putri Akbar
+      <div class="pt-2 border-t border-stone-100 text-center text-[11px] text-stone-400 space-y-1.5">
+        <div id="login-connection-info" class="hidden">
+          <span id="login-connection-label">Perangkat terhubung ke server UPA</span> ·
+          <button type="button" onclick="confirmDisconnectDevice()" class="font-bold text-brand-700 hover:underline">Putuskan</button>
+        </div>
+        <div>CV. Udzma Putri Akbar</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- AKTIVASI PERANGKAT (sekali per HP/laptop, sebelum login)              -->
+  <!-- ===================================================================== -->
+  <div id="activation-screen" class="no-print hidden min-h-screen flex items-center justify-center p-4 sm:p-6 bg-gradient-to-br from-[#FBF8F1] via-[#F9F8F6] to-[#EFECE6]">
+    <div class="w-full max-w-md bg-white border border-brand-200/80 shadow-xl rounded-3xl p-6 sm:p-8 space-y-5">
+      <div class="flex flex-col items-center text-center space-y-3">
+        <img src="icons/icon-192.png" alt="UPA Kontraktor" class="w-16 h-16 rounded-2xl shadow-sm" onerror="this.style.display='none'" />
+        <div>
+          <h1 class="text-base font-extrabold text-stone-900">Aktivasi Perangkat</h1>
+          <p class="text-xs text-stone-500 mt-1 leading-relaxed">Masukkan <b>Kode Aktivasi</b> dari Direktur/Admin untuk menghubungkan perangkat ini ke database Spreadsheet UPA. Cukup sekali per perangkat.</p>
+        </div>
+      </div>
+
+      <div id="activation-error-box" class="hidden p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700 text-center"></div>
+
+      <form onsubmit="handleActivationSubmit(event)" class="space-y-4" autocomplete="off">
+        <div>
+          <label for="act-code" class="block text-xs font-bold text-stone-700 mb-1.5">Kode Aktivasi / Kunci Akses</label>
+          <textarea id="act-code" rows="3" required spellcheck="false" placeholder="Tempel kode yang diawali UPA1. ..." class="input-clean w-full px-4 py-3 rounded-xl text-xs font-mono break-all"></textarea>
+        </div>
+        <div id="act-url-wrap" class="hidden">
+          <label for="act-url" class="block text-xs font-bold text-stone-700 mb-1.5">URL Server (Web App Apps Script)</label>
+          <input type="url" id="act-url" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec" class="input-clean w-full px-4 py-3 rounded-xl text-xs font-mono" />
+          <p class="text-[11px] text-stone-400 mt-1">Hanya diperlukan bila Anda memasukkan kunci akses saja (bukan kode UPA1).</p>
+        </div>
+        <button type="submit" class="w-full py-3.5 rounded-xl btn-primary text-sm tracking-wide min-h-[48px]">Hubungkan Perangkat</button>
+      </form>
+
+      <div class="pt-2 border-t border-stone-100 text-center text-[11px] text-stone-400 space-y-1.5">
+        <button type="button" id="act-demo-btn" onclick="enterDemoMode()" class="font-semibold text-stone-500 hover:text-brand-700 hover:underline">Coba mode demo (data hanya di perangkat ini)</button>
+        <div>CV. Udzma Putri Akbar</div>
       </div>
     </div>
   </div>
@@ -1675,6 +1714,24 @@
               </div>
             </div>
 
+            <!-- AKTIVASI PERANGKAT (DIREKTUR & ADMIN) -->
+            <div id="device-activation-card" class="hidden clean-card p-4 sm:p-5 rounded-2xl space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="space-y-1">
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 uppercase">Keamanan</span>
+                  <h3 class="text-sm font-bold text-stone-900">Aktivasi Perangkat Baru</h3>
+                  <p class="text-xs text-stone-600 leading-relaxed">HP/laptop baru wajib memasukkan Kode Aktivasi sebelum bisa login. Bagikan kode hanya lewat jalur pribadi (WA langsung), bukan grup.</p>
+                </div>
+                <div class="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+                  <button type="button" onclick="copyDeviceActivationCode()" class="px-3.5 py-2.5 rounded-xl btn-primary text-xs min-h-[42px]">Salin Kode Aktivasi</button>
+                  <button type="button" id="btn-rotate-activation" onclick="confirmRotateActivationCode()" class="px-3 py-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-bold text-xs min-h-[42px]">Ganti Kode</button>
+                </div>
+              </div>
+              <div class="hidden">
+                <textarea id="activation-code-output" rows="2" readonly class="input-clean w-full px-3 py-2 rounded-xl text-[11px] font-mono break-all"></textarea>
+              </div>
+            </div>
+
             <!-- BACKEND GOOGLE APPS SCRIPT (Code.gs) -->
             <div class="hero-card p-4 sm:p-5 rounded-2xl space-y-4">
               <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-brand-200">
@@ -2049,11 +2106,29 @@
     //  - 'gas'    : halaman dibuka dari URL Apps Script -> google.script.run
     //  - 'remote' : halaman dibuka dari GitHub Pages / Android / iOS -> fetch POST ke Web App
     //  - 'local'  : belum ada backend -> data disimpan di browser (khusus uji coba)
+    // Koneksi server TIDAK ditanam di situs publik: URL + kunci akses dimasukkan sekali per perangkat
+    // (layar Aktivasi) dan disimpan di perangkat itu saja.
+    const CONNECTION_STORAGE_KEY = 'upa_kontraktor_connection_v1';
+    const DEMO_MODE_KEY = 'upa_kontraktor_demo_mode';
     const isAppsScriptEnv = typeof google !== 'undefined' && google.script && google.script.run;
     const UPA_CONFIG = window.UPA_CONFIG || {};
-    const API_URL = String(UPA_CONFIG.API_URL || '').trim();
-    const BACKEND_MODE = isAppsScriptEnv ? 'gas' : (API_URL ? 'remote' : 'local');
+
+    function loadConnection() {
+      try {
+        const c = JSON.parse(localStorage.getItem(CONNECTION_STORAGE_KEY) || 'null');
+        return c && c.appKey ? c : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    const CONNECTION = loadConnection();
+    const API_URL = String((CONNECTION && CONNECTION.apiUrl) || UPA_CONFIG.API_URL || '').trim();
+    const APP_KEY = String((CONNECTION && CONNECTION.appKey) || '');
+    const isDemoMode = !isAppsScriptEnv && localStorage.getItem(DEMO_MODE_KEY) === '1';
+    const BACKEND_MODE = isAppsScriptEnv ? 'gas' : (isDemoMode ? 'local' : 'remote');
     const isCloudBackend = BACKEND_MODE !== 'local';
+    const needsActivation = isCloudBackend && (!APP_KEY || (BACKEND_MODE === 'remote' && !API_URL));
 
     const STATE = {
       currentUser: null,
@@ -2313,8 +2388,15 @@
       setTimeout(() => { authExpiredHandled = false; }, 1500);
     }
 
+    function resetDeviceActivation(msg) {
+      localStorage.removeItem(CONNECTION_STORAGE_KEY);
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      if (msg) sessionStorage.setItem('upa_activation_msg', msg);
+      location.reload();
+    }
+
     async function callCloudBackend(fnName, args) {
-      const req = { action: fnName, token: getSessionToken(), args };
+      const req = { action: fnName, token: getSessionToken(), appKey: APP_KEY, args };
       let envelope;
       if (BACKEND_MODE === 'gas') {
         envelope = await new Promise((resolve, reject) => {
@@ -2338,7 +2420,8 @@
       if (!envelope || envelope.ok !== true) {
         const code = envelope && envelope.code;
         const msg = (envelope && envelope.error) || 'Terjadi kesalahan server.';
-        if (code === 'AUTH' && fnName !== 'loginUser') handleAuthExpired(msg);
+        if (code === 'APP_KEY') resetDeviceActivation(msg);
+        else if (code === 'AUTH' && fnName !== 'loginUser') handleAuthExpired(msg);
         else showToast(msg, 'error');
         const err = new Error(msg);
         err.code = code;
@@ -3052,6 +3135,7 @@
     // 7. MASTER PROYEK, PASSWORD DIREKTUR/ADMIN & AKUN PENGAWAS
     // =========================================================================
     function renderMasterView() {
+      renderActivationCard();
       const listEl = document.getElementById('master-proyek-list');
       if (STATE.proyekList.length === 0) {
         listEl.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">Belum ada proyek terdaftar. Silakan tambah proyek baru di atas.</div>`;
@@ -5419,6 +5503,164 @@
       URL.revokeObjectURL(url);
     }
 
+    // =========================================================================
+    // AKTIVASI PERANGKAT
+    // =========================================================================
+    function b64urlEncodeUtf8(str) {
+      return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function b64urlDecodeUtf8(s) {
+      const b64 = s.replace(/-/g, '+').replace(/_/g, '/');
+      return decodeURIComponent(escape(atob(b64 + '==='.slice((b64.length + 3) % 4))));
+    }
+
+    function buildActivationCode(url, key) {
+      return 'UPA1.' + b64urlEncodeUtf8(JSON.stringify({ u: url, k: key }));
+    }
+
+    /** Terima kode "UPA1.xxx" (URL + kunci) atau kunci saja (+ URL dari kolom terpisah). */
+    function parseActivationInput(raw, urlField) {
+      const text = String(raw || '').replace(/\s+/g, '');
+      if (text.indexOf('UPA1.') === 0) {
+        const obj = JSON.parse(b64urlDecodeUtf8(text.slice(5)));
+        return { apiUrl: String(obj.u || '').trim(), appKey: String(obj.k || '').trim() };
+      }
+      return { apiUrl: String(urlField || UPA_CONFIG.API_URL || '').trim(), appKey: text };
+    }
+
+    function showActivationScreen() {
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-wrapper').classList.add('hidden');
+      document.getElementById('activation-screen').classList.remove('hidden');
+      const msg = sessionStorage.getItem('upa_activation_msg');
+      if (msg) {
+        sessionStorage.removeItem('upa_activation_msg');
+        const box = document.getElementById('activation-error-box');
+        box.textContent = msg;
+        box.classList.remove('hidden');
+      }
+      // Di URL Apps Script, server sudah diketahui: cukup kunci akses, tanpa mode demo
+      if (BACKEND_MODE === 'gas') document.getElementById('act-demo-btn').classList.add('hidden');
+      const codeEl = document.getElementById('act-code');
+      codeEl.oninput = () => {
+        const v = codeEl.value.trim();
+        const needUrl = BACKEND_MODE === 'remote' && v && v.indexOf('UPA1.') !== 0 && !UPA_CONFIG.API_URL;
+        document.getElementById('act-url-wrap').classList.toggle('hidden', !needUrl);
+      };
+    }
+
+    async function handleActivationSubmit(e) {
+      e.preventDefault();
+      const box = document.getElementById('activation-error-box');
+      box.classList.add('hidden');
+      const fail = (m) => { box.textContent = m; box.classList.remove('hidden'); };
+
+      let conn;
+      try {
+        conn = parseActivationInput(document.getElementById('act-code').value, document.getElementById('act-url').value);
+      } catch (err) {
+        return fail('Kode aktivasi tidak valid. Salin ulang seluruh kode dari Direktur/Admin.');
+      }
+      if (!conn.appKey) return fail('Kode aktivasi kosong.');
+      if (BACKEND_MODE === 'remote' && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(conn.apiUrl)) {
+        document.getElementById('act-url-wrap').classList.remove('hidden');
+        return fail('URL server harus URL Web App Apps Script yang berakhiran /exec.');
+      }
+
+      setLoading(true, 'Menghubungkan ke server UPA...');
+      try {
+        const req = { action: 'checkAppKey', appKey: conn.appKey, args: [] };
+        let envelope;
+        if (BACKEND_MODE === 'gas') {
+          envelope = await new Promise((resolve, reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).apiCall(req));
+        } else {
+          const resp = await fetch(conn.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), redirect: 'follow' });
+          envelope = await resp.json();
+        }
+        if (!envelope || envelope.ok !== true) return fail((envelope && envelope.error) || 'Kode aktivasi ditolak server.');
+        localStorage.setItem(CONNECTION_STORAGE_KEY, JSON.stringify({
+          apiUrl: BACKEND_MODE === 'gas' ? '' : conn.apiUrl,
+          appKey: conn.appKey,
+          activatedAt: new Date().toISOString()
+        }));
+        localStorage.removeItem(DEMO_MODE_KEY);
+        location.reload();
+      } catch (err) {
+        fail('Tidak bisa terhubung ke server. Periksa internet dan URL server.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function enterDemoMode() {
+      localStorage.setItem(DEMO_MODE_KEY, '1');
+      location.reload();
+    }
+
+    function confirmDisconnectDevice() {
+      const isDemo = BACKEND_MODE === 'local';
+      openConfirmModal(
+        isDemo ? 'Keluar dari Mode Demo?' : 'Putuskan Perangkat?',
+        isDemo ? 'Kembali ke layar aktivasi untuk menghubungkan ke server UPA.' : 'Perangkat ini harus diaktivasi ulang dengan Kode Aktivasi untuk bisa login lagi.',
+        isDemo ? 'Keluar Demo' : 'Putuskan',
+        () => {
+          localStorage.removeItem(DEMO_MODE_KEY);
+          resetDeviceActivation();
+        }
+      );
+    }
+
+    // ---- Menu Direktur/Admin: bagikan & ganti kode aktivasi ----
+    async function copyDeviceActivationCode() {
+      setLoading(true, 'Mengambil kode aktivasi...');
+      try {
+        const info = await runServerFn('getActivationInfo');
+        const url = BACKEND_MODE === 'remote' ? API_URL : (info.url || '');
+        if (!url) return showToast('URL server tidak diketahui. Lihat Execution log tampilkanKodeAktivasi().', 'warn');
+        const code = buildActivationCode(url, info.key);
+        const out = document.getElementById('activation-code-output');
+        if (out) { out.value = code; out.closest('div').classList.remove('hidden'); }
+        copyTextSafe(code);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function confirmRotateActivationCode() {
+      openConfirmModal(
+        'Ganti Kode Aktivasi?',
+        'SEMUA perangkat (termasuk perangkat ini) akan terputus dan wajib diaktivasi ulang dengan kode baru. Lakukan bila kode bocor atau ada HP pengawas yang hilang.',
+        'Ya, Ganti Kode',
+        async () => {
+          setLoading(true, 'Membuat kode aktivasi baru...');
+          try {
+            const res = await runServerFn('rotateAppKey');
+            const url = BACKEND_MODE === 'remote' ? API_URL : (res.url || '');
+            const code = buildActivationCode(url, res.key);
+            // Perangkat ini langsung memakai kode baru agar tidak terputus
+            const conn = loadConnection() || {};
+            conn.appKey = res.key;
+            localStorage.setItem(CONNECTION_STORAGE_KEY, JSON.stringify(conn));
+            copyTextSafe(code);
+            showToast('Kode baru disalin. Perangkat lain wajib aktivasi ulang.', 'warn');
+            setTimeout(() => location.reload(), 1800);
+          } finally {
+            setLoading(false);
+          }
+        }
+      );
+    }
+
+    function renderActivationCard() {
+      const card = document.getElementById('device-activation-card');
+      if (!card) return;
+      const role = String((STATE.currentUser && STATE.currentUser.Role) || '').toUpperCase();
+      card.classList.toggle('hidden', !isCloudBackend || !(role === 'DIREKTUR' || role === 'ADMIN'));
+      const rot = document.getElementById('btn-rotate-activation');
+      if (rot) rot.classList.toggle('hidden', role !== 'DIREKTUR');
+    }
+
     // Sumber Code.gs disalin otomatis ke situs (Code.gs.txt) oleh workflow GitHub Pages
     let CODE_GS_SOURCE = '';
     function getAppsScriptSourceCode() {
@@ -5475,6 +5717,16 @@
     window.addEventListener('DOMContentLoaded', async () => {
       setupPwaShell();
       loadCodeGsSource();
+      if (needsActivation) {
+        showActivationScreen();
+        return;
+      }
+      const connInfo = document.getElementById('login-connection-info');
+      if (connInfo) {
+        connInfo.classList.toggle('hidden', BACKEND_MODE === 'gas' && !APP_KEY);
+        document.getElementById('login-connection-label').textContent =
+          BACKEND_MODE === 'local' ? 'Mode demo (data di perangkat ini)' : 'Perangkat terhubung ke server UPA';
+      }
       try {
         const savedSession = localStorage.getItem(SESSION_STORAGE_KEY);
         if (savedSession) {
