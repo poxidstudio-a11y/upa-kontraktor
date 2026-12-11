@@ -1,8 +1,9 @@
 # Push Code.gs + index.html ke Google Apps Script lalu perbarui deployment Web App yang SAMA
 # (URL /exec tidak berubah).
-# Secret  : CLASPRC_JSON          -> isi file ~/.clasprc.json setelah `clasp login` di komputer Anda
-# Variable: APPS_SCRIPT_ID        -> Script ID (Project Settings di editor Apps Script)
-#           APPS_SCRIPT_DEPLOYMENT_ID -> Deployment ID web app (Deploy > Manage deployments)
+# Secrets (bukan variable: log Actions repo publik bisa dibaca siapa saja, secret otomatis disamarkan)
+#   CLASPRC_JSON              -> isi file ~/.clasprc.json setelah `clasp login` di komputer Anda
+#   APPS_SCRIPT_ID            -> Script ID (Project Settings di editor Apps Script)
+#   APPS_SCRIPT_DEPLOYMENT_ID -> Deployment ID web app (bagian AKfyc... dari URL /exec)
 name: Deploy Apps Script
 
 on:
@@ -24,7 +25,7 @@ jobs:
         id: check
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
-          SCRIPT_ID: ${{ vars.APPS_SCRIPT_ID }}
+          SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
         run: |
           if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ]; then
             echo "::warning::CLASPRC_JSON / APPS_SCRIPT_ID belum diatur. Lewati deploy Apps Script (deploy manual lewat editor)."
@@ -40,8 +41,8 @@ jobs:
         if: steps.check.outputs.skip != 'true'
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
-          SCRIPT_ID: ${{ vars.APPS_SCRIPT_ID }}
-          DEPLOYMENT_ID: ${{ vars.APPS_SCRIPT_DEPLOYMENT_ID }}
+          SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ secrets.APPS_SCRIPT_DEPLOYMENT_ID }}
         run: |
           set -euo pipefail
           npm install -g @google/clasp@2.4.2
@@ -49,9 +50,11 @@ jobs:
           cp web/index.html apps-script/index.html
           printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > apps-script/.clasp.json
           cd apps-script
-          clasp push --force
+          clasp push --force > /dev/null
+          echo "Kode terkirim ke Apps Script."
           if [ -n "${DEPLOYMENT_ID:-}" ]; then
-            clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::8}"
+            clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::8}" > /dev/null
+            echo "Deployment web app diperbarui ke versi baru (URL tetap)."
           else
             echo "::notice::APPS_SCRIPT_DEPLOYMENT_ID kosong: kode sudah di-push, deployment web app belum diperbarui."
           fi
