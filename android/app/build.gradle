@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+// URL aplikasi web (GitHub Pages). Diisi workflow dari env TWA_URL, contoh: https://akun.github.io/upa-kontraktor/
+def twaUrl = (System.getenv('TWA_URL') ?: 'https://example.github.io/upa-kontraktor/').trim()
+if (!twaUrl.endsWith('/')) twaUrl = twaUrl + '/'
+def twaHost = new URI(twaUrl).host
+def versionCodeEnv = (System.getenv('VERSION_CODE') ?: '1') as Integer
+
+android {
+    namespace 'com.upakontraktor.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.upakontraktor.app'
+        minSdk 21
+        targetSdk 35
+        versionCode versionCodeEnv
+        versionName "1.0.${versionCodeEnv}"
+        manifestPlaceholders = [hostName: twaHost, launchUrl: twaUrl]
+        resValue 'string', 'launch_url', twaUrl
+        resValue 'string', 'asset_statements',
+            "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${twaHost}\\\"}}]"
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('KEYSTORE_FILE')) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

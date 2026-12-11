@@ -1,0 +1,82 @@
+# Build APK Android (Trusted Web Activity yang membuka aplikasi GitHub Pages).
+# Tanpa secret keystore -> APK debug (bisa langsung dipasang, tapi kunci berubah tiap build).
+# Dengan secret keystore -> APK + AAB rilis bertanda tangan tetap (untuk update & Play Store).
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Variable opsional: TWA_URL (default https://<akun>.github.io/<repo>/)
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Tentukan URL aplikasi
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          DEFAULT_URL="https://${OWNER}.github.io/${REPO}/"
+          echo "TWA_URL=${TWA_URL_VAR:-$DEFAULT_URL}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+        env:
+          TWA_URL_VAR: ${{ vars.TWA_URL }}
+
+      - name: Siapkan keystore (jika ada)
+        id: ks
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "Membangun untuk URL: $TWA_URL"
+          mkdir -p dist
+          if [ "${{ steps.ks.outputs.signed }}" = "true" ]; then
+            gradle -p android assembleRelease bundleRelease --no-daemon
+            cp android/app/build/outputs/apk/release/*.apk dist/UPA-Kontraktor.apk
+            cp android/app/build/outputs/bundle/release/*.aab dist/UPA-Kontraktor.aab
+            echo "### SHA-256 sertifikat (isi ke variable ANDROID_CERT_SHA256)" >> "$GITHUB_STEP_SUMMARY"
+            keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | grep 'SHA256:' | sed 's/.*SHA256: //' >> "$GITHUB_STEP_SUMMARY"
+          else
+            gradle -p android assembleDebug --no-daemon
+            cp android/app/build/outputs/apk/debug/*.apk dist/UPA-Kontraktor-debug.apk
+            echo "APK DEBUG (tanpa keystore rilis)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upa-kontraktor-android
+          path: dist/*
+
+      - name: Lampirkan ke GitHub Release (saat push tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "UPA Kontraktor $GITHUB_REF_NAME" --generate-notes || gh release upload "$GITHUB_REF_NAME" dist/* --clobber

@@ -1,0 +1,22 @@
+# Bahan mentah: berisi file besar & password asli lama — JANGAN di-push
+00 Mentahan/
+
+# Dibuat otomatis oleh workflow
+apps-script/index.html
+apps-script/.clasp.json
+web/Code.gs.txt
+
+# Kredensial & kunci
+.clasprc.json
+*.jks
+*.keystore
+keystore.properties
+
+# Build Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.idea/
+*.iml
+.claude/

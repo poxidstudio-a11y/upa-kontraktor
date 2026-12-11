@@ -1,0 +1,57 @@
+# Deploy aplikasi web (PWA) ke GitHub Pages.
+# Repository variable yang dipakai (Settings > Secrets and variables > Actions > Variables):
+#   APPS_SCRIPT_URL      : URL Web App Apps Script (…/exec)  -> wajib agar terhubung ke Spreadsheet
+#   ANDROID_CERT_SHA256  : (opsional) sidik jari SHA-256 kunci APK, untuk assetlinks.json
+name: Deploy Web (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'apps-script/Code.gs', '.github/workflows/deploy-web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Siapkan file situs
+        env:
+          APPS_SCRIPT_URL: ${{ vars.APPS_SCRIPT_URL }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${APPS_SCRIPT_URL}" ]; then
+            printf 'window.UPA_CONFIG = { API_URL: %s };\n' "$(jq -Rn --arg u "$APPS_SCRIPT_URL" '$u')" > web/config.js
+            echo "config.js -> backend Apps Script terpasang"
+          else
+            echo "::warning::Variable APPS_SCRIPT_URL belum diisi. Aplikasi berjalan di Mode Lokal (demo)."
+          fi
+          cp apps-script/Code.gs web/Code.gs.txt
+          # Versi cache service worker = commit, agar pengguna selalu dapat versi terbaru
+          sed -i "s/const VERSION = 'upa-v1';/const VERSION = 'upa-${GITHUB_SHA::8}';/" web/sw.js
+          touch web/.nojekyll
+          if [ -n "${ANDROID_CERT_SHA256}" ]; then
+            mkdir -p web/.well-known
+            jq -n --arg fp "$ANDROID_CERT_SHA256" '[{relation:["delegate_permission/common.handle_all_urls"],target:{namespace:"android_app",package_name:"com.upakontraktor.app",sha256_cert_fingerprints:[$fp]}}]' > web/.well-known/assetlinks.json
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deployment
+        uses: actions/deploy-pages@v4
