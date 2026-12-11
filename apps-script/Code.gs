@@ -211,11 +211,17 @@ function rotateAppKey_(s) {
  */
 function tampilkanKodeAktivasi() {
   const key = getAppKey_() || newAppKey_();
+  // Dari editor, ScriptApp sering mengembalikan URL uji /dev (hanya bisa dibuka editor) -> jangan dipakai.
   const url = webAppUrl_();
   console.log('Kunci akses : ' + key);
-  console.log('URL Web App : ' + (url || '(deploy Web App dulu)'));
-  if (url) console.log('KODE AKTIVASI (salin semua): ' + buildActivationCode_(url, key));
-  if (/\/dev$/.test(url)) console.log('PERHATIAN: URL berakhiran /dev. Gunakan URL /exec dari Deploy > Manage deployments.');
+  if (/\/exec$/.test(url)) {
+    console.log('URL Web App : ' + url);
+    console.log('KODE AKTIVASI (salin semua): ' + buildActivationCode_(url, key));
+  } else {
+    console.log('URL /exec tidak bisa dibaca dari editor. Aktivasi perangkat pertama dengan:');
+    console.log('  1) tempel KUNCI AKSES di atas, 2) isi URL /exec dari Deploy > Manage deployments.');
+    console.log('Setelah login Direktur/Admin: Master > Salin Kode Aktivasi menghasilkan kode lengkap.');
+  }
 }
 
 /** Ganti kunci dari editor: semua perangkat wajib aktivasi ulang. */
